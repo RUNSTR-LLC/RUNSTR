@@ -19,12 +19,10 @@ import { GlobalNDKService } from '../nostr/GlobalNDKService';
 import { NDKEvent } from '@nostr-dev-kit/ndk';
 import type { NDKSigner } from '@nostr-dev-kit/ndk';
 import { LocalWorkoutStorageService } from '../fitness/LocalWorkoutStorageService';
-import { getAllHabits } from '../habits/HabitTrackerService';
-import { JournalService } from '../journal/JournalService';
+import { readLegacyHabits, readLegacyJournal } from './legacyBackupLists';
 import { UnifiedSigningService } from '../auth/UnifiedSigningService';
 import type { LocalWorkout } from '../fitness/LocalWorkoutStorageService';
-import type { Habit } from '../habits/HabitTrackerService';
-import type { JournalEntry } from '../../types/journal';
+import type { LegacyHabit, LegacyJournalEntry } from './legacyBackupLists';
 
 import {
   BACKUP_EVENT_KIND,
@@ -73,8 +71,8 @@ export interface WorkoutBackupPayload {
   appVersion: string;
   workouts: LocalWorkout[];
   stepHistory?: DailyStepSummary[];
-  habits?: Habit[];
-  journal?: JournalEntry[];
+  habits?: LegacyHabit[];
+  journal?: LegacyJournalEntry[];
   preferences?: BackupPreferences;
 }
 
@@ -126,8 +124,8 @@ export class BackupService {
 
       const [workouts, habits, journalEntries] = await Promise.all([
         workoutService.getAllWorkouts(),
-        getAllHabits(),
-        JournalService.getAllEntries(),
+        readLegacyHabits(),
+        readLegacyJournal(),
       ]);
 
       // Calculate date range from workouts
@@ -280,8 +278,8 @@ export class BackupService {
 
     const [workouts, habits, journalEntries, unitSystem] = await Promise.all([
       workoutService.getAllWorkouts(),
-      getAllHabits(),
-      JournalService.getAllEntries(),
+      readLegacyHabits(),
+      readLegacyJournal(),
       AsyncStorage.getItem('@runstr:unit_system'),
     ]);
 

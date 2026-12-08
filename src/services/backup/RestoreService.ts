@@ -12,12 +12,9 @@ import type { NDKEvent, NDKFilter } from '@nostr-dev-kit/ndk';
 import type { WorkoutBackupPayload } from './BackupService';
 import { DEFAULT_BACKUP_RELAYS } from './BackupService';
 import { LocalWorkoutStorageService } from '../fitness/LocalWorkoutStorageService';
-import { getAllHabits, createHabit } from '../habits/HabitTrackerService';
-import { JournalService } from '../journal/JournalService';
+import { mergeLegacyHabits, mergeLegacyJournal } from './legacyBackupLists';
 import { UnifiedSigningService } from '../auth/UnifiedSigningService';
 import type { LocalWorkout } from '../fitness/LocalWorkoutStorageService';
-import type { Habit } from '../habits/HabitTrackerService';
-import type { JournalEntry } from '../../types/journal';
 
 // Backup event kind
 import {
@@ -363,14 +360,14 @@ export class RestoreService {
 
       // Import habits
       if (backup.payload.habits && backup.payload.habits.length > 0) {
-        const habitResult = await this.importHabits(backup.payload.habits);
+        const habitResult = await mergeLegacyHabits(backup.payload.habits);
         result.habitsImported = habitResult.imported;
         result.habitsSkipped = habitResult.skipped;
       }
 
       // Import journal entries
       if (backup.payload.journal && backup.payload.journal.length > 0) {
-        const journalResult = await this.importJournal(backup.payload.journal);
+        const journalResult = await mergeLegacyJournal(backup.payload.journal);
         result.journalImported = journalResult.imported;
         result.journalSkipped = journalResult.skipped;
       }
@@ -454,74 +451,6 @@ export class RestoreService {
     // Match by start time + type + distance (within tolerance)
     const distanceKm = workout.distance ? Math.round(workout.distance / 100) : 0;
     return `${workout.startTime.slice(0, 16)}_${workout.type}_${distanceKm}`;
-  }
-
-  /**
-   * Import habits with merge logic
-   */
-  private async importHabits(
-    habits: Habit[]
-  ): Promise<{ imported: number; skipped: number }> {
-    const existingHabits = await getAllHabits();
-    const existingNames = new Set(existingHabits.map((h) => h.name.toLowerCase()));
-
-    let imported = 0;
-    let skipped = 0;
-
-    for (const habit of habits) {
-      // Skip if habit with same name exists
-      if (existingNames.has(habit.name.toLowerCase())) {
-        skipped++;
-        continue;
-      }
-
-      try {
-        await createHabit(habit.name, habit.type, habit.icon, habit.color);
-        imported++;
-      } catch (error) {
-        console.warn('[RestoreService] Failed to import habit:', error);
-        skipped++;
-      }
-    }
-
-    return { imported, skipped };
-  }
-
-  /**
-   * Import journal entries with deduplication
-   */
-  private async importJournal(
-    entries: JournalEntry[]
-  ): Promise<{ imported: number; skipped: number }> {
-    const existingEntries = await JournalService.getAllEntries();
-    const existingDates = new Set(existingEntries.map((e) => e.date));
-
-    let imported = 0;
-    let skipped = 0;
-
-    for (const entry of entries) {
-      // Skip if entry for this date already exists
-      if (existingDates.has(entry.date)) {
-        skipped++;
-        continue;
-      }
-
-      try {
-        await JournalService.createEntry({
-          content: entry.content,
-          mood: entry.mood,
-          energy: entry.energy,
-          tags: entry.tags,
-          date: entry.date,
-        });
-        imported++;
-      } catch (error) {
-        console.warn('[RestoreService] Failed to import journal entry:', error);
-        skipped++;
-      }
-    }
-
-    return { imported, skipped };
   }
 
   /**

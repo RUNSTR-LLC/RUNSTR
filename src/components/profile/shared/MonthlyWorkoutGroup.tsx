@@ -17,7 +17,6 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../../../styles/theme';
 import type { Workout } from '../../../types/workout';
-import type { TimelineItem } from '../../../types/timeline';
 import { MonthlyStatsPanel } from '../MonthlyStatsPanel';
 import { MonthlyStatsCalculator } from '../../../services/fitness/MonthlyStatsCalculator';
 import type { MonthlyStats } from '../../../services/fitness/MonthlyStatsCalculator';
@@ -35,23 +34,17 @@ export interface MonthlyGroup {
   key: string;
   title: string; // e.g., "January 2025"
   workouts: Workout[];
-  /** Timeline items (workouts + journal + habits) - when present, used instead of workouts */
-  items?: TimelineItem[];
   stats: {
     totalWorkouts: number;
     totalDuration: number;
     totalDistance?: number;
     totalCalories?: number;
-    journalEntries?: number;
-    habitCheckIns?: number;
   };
 }
 
 interface MonthlyWorkoutGroupProps {
   group: MonthlyGroup;
   renderWorkout: (workout: Workout) => React.ReactElement;
-  /** Render a timeline item (journal/habit). If not provided, only workouts are shown. */
-  renderTimelineItem?: (item: TimelineItem) => React.ReactElement;
   defaultExpanded?: boolean;
   previousMonthWorkouts?: Workout[]; // For month-over-month comparison
 }
@@ -59,7 +52,6 @@ interface MonthlyWorkoutGroupProps {
 export const MonthlyWorkoutGroup: React.FC<MonthlyWorkoutGroupProps> = React.memo(({
   group,
   renderWorkout,
-  renderTimelineItem,
   defaultExpanded = false,
   previousMonthWorkouts,
 }) => {
@@ -121,10 +113,6 @@ export const MonthlyWorkoutGroup: React.FC<MonthlyWorkoutGroupProps> = React.mem
             <Text style={styles.subtitle}>
               {group.stats.totalWorkouts} workout
               {group.stats.totalWorkouts !== 1 ? 's' : ''}
-              {(group.stats.journalEntries ?? 0) > 0 &&
-                ` \u2022 ${group.stats.journalEntries} journal`}
-              {(group.stats.habitCheckIns ?? 0) > 0 &&
-                ` \u2022 ${group.stats.habitCheckIns} habit${group.stats.habitCheckIns !== 1 ? 's' : ''}`}
             </Text>
           </View>
         </View>
@@ -158,22 +146,13 @@ export const MonthlyWorkoutGroup: React.FC<MonthlyWorkoutGroupProps> = React.mem
       {/* Monthly Stats Panel */}
       {showStats && monthlyStats && <MonthlyStatsPanel stats={monthlyStats} />}
 
-      {/* Items (timeline mode) or Workouts (legacy mode) */}
       {isExpanded && (
         <View style={styles.workouts}>
-          {group.items && renderTimelineItem
-            ? group.items.map((item) => (
-                <View key={item.id} style={styles.workoutWrapper}>
-                  {item.type === 'workout' && item.workout
-                    ? renderWorkout(item.workout)
-                    : renderTimelineItem(item)}
-                </View>
-              ))
-            : group.workouts.map((workout) => (
-                <View key={workout.id} style={styles.workoutWrapper}>
-                  {renderWorkout(workout)}
-                </View>
-              ))}
+          {group.workouts.map((workout) => (
+            <View key={workout.id} style={styles.workoutWrapper}>
+              {renderWorkout(workout)}
+            </View>
+          ))}
         </View>
       )}
     </View>
