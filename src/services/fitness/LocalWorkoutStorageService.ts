@@ -531,41 +531,6 @@ export class LocalWorkoutStorageService {
   }
 
   /**
-   * Save imported Nostr workout to local storage
-   * Used during one-time import of user's Nostr workout history
-   */
-  async saveImportedNostrWorkout(workout: ImportedNostrWorkout): Promise<string> {
-    try {
-      // Check if this Nostr event ID already exists to prevent duplicates
-      const existingWorkouts = await this.getAllWorkouts();
-      const isDuplicate = existingWorkouts.some(
-        (w) => w.nostrEventId === workout.id
-      );
-
-      if (isDuplicate) {
-        console.log(
-          `⚠️ Skipping duplicate Nostr workout: ${workout.id.slice(0, 8)}...`
-        );
-        return workout.id;
-      }
-
-      const workoutId = await this.generateWorkoutId();
-      const localWorkout = this.buildImportedLocalWorkout(workout, workoutId);
-
-      await this.saveWorkout(localWorkout);
-      console.log(
-        `✅ Imported Nostr workout: ${localWorkout.id} (${workout.type}, ${new Date(
-          workout.startTime
-        ).toLocaleDateString()})${workout.splits ? ` [${workout.splits.length} splits]` : ''}`
-      );
-      return localWorkout.id;
-    } catch (error) {
-      console.error('❌ Failed to save imported Nostr workout:', error);
-      throw error;
-    }
-  }
-
-  /**
    * Save a run from the encrypted backup exactly as it was recorded — same
    * id, source, and publish state — so a run that was never published does
    * not come back marked "On Nostr". The caller dedups.
@@ -578,11 +543,10 @@ export class LocalWorkoutStorageService {
    * Bulk-import Nostr workouts. Loads the existing set ONCE, dedups in memory
    * against both stored workouts and earlier members of this batch, and
    * persists the merged list back in a SINGLE write — not once per accepted
-   * workout. Unlike saveImportedNostrWorkout (still O(n²), acceptable behind
-   * a one-time progress bar), this path runs unattended at every login and
+   * workout. It runs unattended at every login and
    * must not pay a full array read+stringify+write per workout, nor hold a
    * stale snapshot across N per-item storage round-trips (a concurrent write
-   * — e.g. StepCompetitionService's foreground steps submission — landing in
+   * — landing in
    * that window would otherwise be silently dropped by the eventual persist).
    *
    * Refuses to write when a snapshot could not be confirmed (a transient or

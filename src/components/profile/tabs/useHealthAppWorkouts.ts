@@ -7,7 +7,7 @@
 import { useState, useEffect } from 'react';
 import { Platform } from 'react-native';
 import Toast from 'react-native-toast-message';
-import healthKitService from '../../../services/fitness/healthKitService';
+import healthKitService, { mapHKType } from '../../../services/fitness/healthKitService';
 import healthConnectService from '../../../services/fitness/healthConnectService';
 import type { Workout } from '../../../types/workout';
 
@@ -80,7 +80,8 @@ export function useHealthAppWorkouts(userId: string) {
   const transformHealthKitWorkouts = (cached: any[]): Workout[] =>
     cached.map((w) => ({
       id: w.UUID || w.id || `hk_${Date.now()}`,
-      userId, type: (w.activityType || 'running') as Workout['type'],
+      // Recompute from Apple's code: older caches labeled unknown types 'running'
+      userId, type: mapHKType(w.workoutActivityType) as Workout['type'],
       source: 'healthkit' as const, duration: w.duration,
       distance: w.totalDistance || 0, calories: w.totalEnergyBurned || 0,
       startTime: toIso(w.startDate), endTime: toIso(w.endDate), syncedAt: new Date().toISOString(),
@@ -89,7 +90,7 @@ export function useHealthAppWorkouts(userId: string) {
 
   const transformHealthConnectWorkouts = (cached: any[]): Workout[] =>
     cached.map((w) => ({
-      id: w.id, userId, type: (w.activityType || 'running') as Workout['type'],
+      id: w.id, userId, type: (w.activityType || 'other') as Workout['type'],
       source: 'health_connect' as const, duration: w.duration,
       distance: w.totalDistance || 0, calories: w.totalEnergyBurned || 0,
       startTime: w.startTime, endTime: w.endTime, syncedAt: new Date().toISOString(),

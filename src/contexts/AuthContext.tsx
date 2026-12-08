@@ -15,7 +15,7 @@ import React, {
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthService } from '../services/auth/authService';
-import { getNpubFromStorage, getUserNostrIdentifiers } from '../utils/nostr';
+import { getUserNostrIdentifiers } from '../utils/nostr';
 import { DirectNostrProfileService } from '../services/user/directNostrProfileService';
 import unifiedCache from '../services/cache/UnifiedNostrCache';
 import { CacheKeys } from '../constants/cacheTTL';
@@ -55,6 +55,18 @@ interface AuthProviderProps {
   children: React.ReactNode;
 }
 
+// A storage read that throws on launch must not look like "signed out":
+// the Login screen would offer "Start", which makes a new key over the old one.
+const readNpubWithRetry = async (): Promise<string | null> => {
+  try {
+    return await AsyncStorage.getItem('@runstr:npub');
+  } catch (error) {
+    console.warn('⚠️ AuthContext: npub read failed, retrying once:', error);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return AsyncStorage.getItem('@runstr:npub');
+  }
+};
+
 // AuthProvider component - manages all authentication state
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // Authentication state (like iOS @Published properties)
@@ -77,7 +89,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const checkStoredCredentials = useCallback(async (): Promise<void> => {
     NostrFetchLogger.start('AuthContext.checkStoredCredentials');
     try {
-      const storedNpub = await getNpubFromStorage();
+      const storedNpub = await readNpubWithRetry();
 
       if (storedNpub) {
         // FAST: Set authenticated state immediately
@@ -85,7 +97,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         setConnectionStatus('Loading...');
 
         // Get user identifiers
-        const identifiers = await getUserNostrIdentifiers();
+        const identifiers =
+          (await getUserNostrIdentifiers()) ?? (await getUserNostrIdentifiers());
         if (!identifiers) {
           console.warn('⚠️ AuthContext: No user identifiers');
           setIsAuthenticated(false);

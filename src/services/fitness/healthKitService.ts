@@ -66,92 +66,28 @@ const HEALTHKIT_READ_PERMISSIONS = [
   // Note: WorkoutRoute requires special handling and additional configuration
 ];
 
-// Workout type mappings (iOS HealthKit -> RUNSTR)
-// CORRECT type codes from @yzlin/expo-healthkit HKWorkoutActivityType enum
-const HK_WORKOUT_TYPE_MAP: Record<string, WorkoutType> = {
-  // Core cardio - CORRECT mappings
-  37: 'running', // running
-  52: 'walking', // walking
-  13: 'cycling', // cycling
-  24: 'hiking', // hiking
-
-  // Strength training
+// HKWorkoutActivityType codes (Apple's enum, as exposed by @yzlin/expo-healthkit).
+// Anything not listed here is 'other' — never guess 'running', or non-runs
+// would show in History and count toward personal records.
+const HK_WORKOUT_TYPE_MAP: Record<number, WorkoutType> = {
+  37: 'running',
+  71: 'running', // wheelchairRunPace
+  52: 'walking',
+  70: 'walking', // wheelchairWalkPace
+  13: 'cycling',
+  74: 'cycling', // handCycling
+  24: 'hiking',
   20: 'strength_training', // functionalStrengthTraining
   50: 'strength_training', // traditionalStrengthTraining
   59: 'strength_training', // coreTraining
-
-  // Cardio machines and mixed modalities (keep distinct from outdoor cardio rewards)
+  11: 'gym', // crossTraining
   16: 'gym', // elliptical
   35: 'gym', // rowing
   44: 'gym', // stairClimbing
   63: 'gym', // highIntensityIntervalTraining
-  11: 'gym', // crossTraining
-  25: 'gym', // mixedCardio
-
-  // Other activities (avoid forcing to running)
-  46: 'other', // swimming
-  57: 'other', // yoga
-  66: 'other', // pilates
-  58: 'other', // flexibility
-  45: 'other', // dance
-  60: 'other', // kickboxing
-  62: 'other', // jumpRope
-
-  // Sports and non-cardio-specific activities
-  1: 'other', // americanFootball
-  2: 'other', // archery
-  3: 'other', // australianFootball
-  4: 'other', // badminton
-  5: 'other', // baseball
-  6: 'other', // basketball
-  7: 'other', // bowling
-  8: 'other', // boxing
-  9: 'other', // climbing
-  10: 'other', // cricket
-  14: 'other', // crossCountrySkiing
-  15: 'other', // curling
-  17: 'other', // downhillSkiing
-  18: 'other', // equestrianSports
-  19: 'other', // fencing
-  21: 'other', // fishing
-  22: 'other', // golf
-  23: 'other', // gymnastics
-  26: 'other', // handball
-  27: 'other', // hockey
-  28: 'other', // hunting
-  29: 'other', // lacrosse
-  30: 'other', // martialArts
-  31: 'other', // mindAndBody
-  32: 'other', // paddleSports
-  33: 'other', // play
-  34: 'other', // preparationAndRecovery
-  36: 'other', // racquetball
-  38: 'other', // sailingSports
-  39: 'other', // skatingSports
-  40: 'other', // snowSports
-  41: 'other', // soccer
-  42: 'other', // softball
-  43: 'other', // squash
-  47: 'other', // surfingSports
-  48: 'other', // tableTennis
-  49: 'other', // tennis
-  51: 'other', // trackAndField
-  53: 'other', // volleyball
-  54: 'other', // waterFitness
-  55: 'other', // waterPolo
-  56: 'other', // waterSports
-  61: 'other', // wrestling
-  64: 'other', // wheelchairWalkPace
-  65: 'other', // wheelchairRunPace
-  67: 'other', // barre
-  68: 'other', // cardioDance
-  69: 'other', // socialDance
-  70: 'other', // pickleball
-  71: 'other', // cooldown
-  72: 'other', // swimBikeRun
-  73: 'other', // transition
-  74: 'other', // underwaterDiving
+  73: 'gym', // mixedCardio
 };
+export const mapHKType = (code: number): WorkoutType => HK_WORKOUT_TYPE_MAP[code] ?? 'other';
 
 export interface HealthKitWorkout {
   UUID: string;
@@ -683,13 +619,7 @@ export class HealthKitService {
   private transformWorkout(hkWorkout: any): HealthKitWorkout {
     const sourceName = hkWorkout.sourceName || 'Unknown';
 
-    // First try the standard mapping
-    let activityType = HK_WORKOUT_TYPE_MAP[hkWorkout.workoutActivityType];
-
-    // If unmapped, always default to running (never 'other')
-    if (!activityType) {
-      activityType = 'running';
-    }
+    const activityType = mapHKType(hkWorkout.workoutActivityType);
 
     return {
       UUID: hkWorkout.uuid,
@@ -750,12 +680,7 @@ export class HealthKitService {
   ): WorkoutData | null {
     try {
       // Map HealthKit activity type to RUNSTR workout type
-      let workoutType = HK_WORKOUT_TYPE_MAP[hkWorkout.workoutActivityType];
-
-      // If unmapped, always default to running (never 'other')
-      if (!workoutType) {
-        workoutType = 'running';
-      }
+      const workoutType = mapHKType(hkWorkout.workoutActivityType);
 
       // Convert and validate duration
       const duration = Math.round(hkWorkout.duration || 0);
@@ -1233,7 +1158,7 @@ export class HealthKitService {
           // (e.g. workouts under 60s) so background sync doesn't reject valid workouts
           return {
             id: workoutData?.id || `healthkit_${workout.uuid}`,
-            type: workoutData?.type || 'running',
+            type: workoutData?.type ?? mapHKType(workout.workoutActivityType || 0),
             duration: workoutData?.duration || (Math.round(workout.duration || 0)),
             distance: workoutData?.distance || distance,
             calories: workoutData?.calories || calories,
