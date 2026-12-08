@@ -8,7 +8,7 @@ import { getNpubFromStorage } from '../../utils/nostr';
 import { nostrProfileService } from '../nostr/NostrProfileService';
 import { UnifiedNostrCache } from '../cache/UnifiedNostrCache';
 import { CacheTTL, CacheKeys } from '../../constants/cacheTTL';
-import { nip19 } from 'nostr-tools';
+import { nip19 } from '@nostr-dev-kit/ndk';
 import type { UserWithWallet } from '../../types';
 
 export interface DirectNostrUser

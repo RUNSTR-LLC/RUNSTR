@@ -46,7 +46,7 @@ export class Nuclear1301Service {
       });
 
       // NUCLEAR APPROACH: Use NDK (like successful team discovery)
-      const { nip19 } = await import('nostr-tools');
+      const { nip19 } = await import('@nostr-dev-kit/ndk');
       const NDK = await import('@nostr-dev-kit/ndk');
 
       let hexPubkey = pubkey;
@@ -485,7 +485,7 @@ export class Nuclear1301Service {
       );
 
       // Use NDK
-      const { nip19 } = await import('nostr-tools');
+      const { nip19 } = await import('@nostr-dev-kit/ndk');
       const NDK = await import('@nostr-dev-kit/ndk');
 
       let hexPubkey = pubkey;

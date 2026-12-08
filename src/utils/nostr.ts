@@ -3,7 +3,10 @@
  * Helper functions for Nostr key management and validation
  */
 
-import { nip19, getPublicKey } from 'nostr-tools';
+import { nip19, NDKPrivateKeySigner } from '@nostr-dev-kit/ndk';
+
+const getPublicKey = (privateKey: Uint8Array): string =>
+  new NDKPrivateKeySigner(privateKey).pubkey;
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SecureNsecStorage } from '../services/auth/SecureNsecStorage';
 

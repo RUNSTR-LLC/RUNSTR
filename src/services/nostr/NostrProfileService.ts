@@ -6,8 +6,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GlobalNDKService } from './GlobalNDKService';
 import type { NDKFilter, NDKEvent } from '@nostr-dev-kit/ndk';
-import { nip19 } from 'nostr-tools';
-import type { Event } from 'nostr-tools';
+import { nip19 } from '@nostr-dev-kit/ndk';
+import type { NostrEvent } from '@nostr-dev-kit/ndk';
 
 export interface NostrProfile {
   name?: string;
@@ -230,7 +230,7 @@ export class NostrProfileService {
         limit: 10,
       };
 
-      const profileEvents: Event[] = [];
+      const profileEvents: NostrEvent[] = [];
       const subscription = ndk.subscribe(filter, { closeOnEose: true });
 
       subscription.on('event', (event: NDKEvent) => {

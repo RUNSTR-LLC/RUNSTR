@@ -47,7 +47,6 @@ The rule: if it is not sign-in, tracking, history, or agent sharing, it does not
 Ask before deleting; each needs a small refactor, not just a file removal.
 
 - `Nuclear1301Service`: reachable, not audited.
-- `nostr-tools` is still imported for `nip19` in `utils/nostr.ts`, `NostrProfileService`, and `directNostrProfileService`.
 - Oversized files (`SimpleRunTracker`, `LocalWorkoutStorageService`, `healthKitService`, and ~20 others per `scripts/verify/audit-file-size-limit.ts`): over the 500-line limit; split only when a bug forces it.
 - `src/services/auth/__tests__/UnifiedSigningService.test.ts`: 7 tests fail (not touched by Phase 3).
 
