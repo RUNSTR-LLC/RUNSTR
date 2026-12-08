@@ -3,7 +3,6 @@
  * TypeScript definitions for workouts, fitness data, and activity tracking
  */
 
-import type { VerificationReceipt } from './verification';
 
 // Workout Core Types
 export type WorkoutType =
@@ -106,8 +105,6 @@ export interface Workout {
     situps: { reps: number; score: number };
     run5k: { timeSeconds: number; score: number };
   };
-  // Verification (camera-verified workouts)
-  verificationReceipt?: VerificationReceipt;
   metadata?: Record<string, any>; // Additional data from source
 }
 
@@ -125,88 +122,4 @@ export interface WorkoutData {
   endTime: string;
   syncedAt: string;
   metadata?: Record<string, any>;
-}
-
-// Workout statistics interface
-export interface WorkoutStats {
-  totalWorkouts: number;
-  totalDistance: number; // meters
-  totalDuration: number; // seconds
-  totalScore: number;
-  averageScore: number;
-  weeklyAverage: number;
-  currentStreak: number;
-  favoriteWorkoutType: WorkoutType;
-}
-
-// Workout-specific leaderboard entry with detailed stats
-export interface WorkoutLeaderboardEntry {
-  userId: string;
-  userName: string;
-  rank: number;
-  score: number;
-  avatar: string;
-  stats?: {
-    totalWorkouts?: number;
-    totalDistance?: number;
-    lastWorkout?: string;
-  };
-}
-
-// Workout-focused team statistics
-export interface WorkoutTeamStats {
-  memberCount: number;
-  totalWorkouts: number;
-  totalDistance: number;
-  totalScore: number;
-  averageScore: number;
-  recentActivity: number;
-  avgPace: string;
-}
-
-// Event Detail Screen Types
-export interface EventParticipant {
-  id: string;
-  name: string;
-  avatar: string; // Single letter or URL
-  status: 'completed' | 'pending';
-}
-
-export interface EventStats {
-  participantCount: number;
-  completedCount: number;
-}
-
-export interface EventProgress {
-  isJoined: boolean;
-  timeRemaining: {
-    hours: number;
-    minutes: number;
-  };
-  status: 'upcoming' | 'active' | 'completed';
-  daysRemaining?: number;
-}
-
-export interface EventDetailData {
-  id: string;
-  name: string;
-  description: string;
-  startDate: string;
-  endDate: string;
-  prizePool: number;
-  participants: EventParticipant[];
-  participantDetails: EventParticipant[];
-  stats: EventStats;
-  progress: EventProgress & { percentage: number; daysRemaining?: number };
-  status: 'upcoming' | 'active' | 'completed';
-  formattedPrize: string; // Formatted like "5,000 sats"
-  formattedTimeRemaining: string; // Formatted like "2h 15m left"
-  details: {
-    distance: string;
-    duration: string;
-    activityType: string;
-    createdBy: string;
-    startDate: string;
-    endDate: string;
-  };
 }

@@ -7,7 +7,6 @@
  */
 import { readFileSync, readdirSync, statSync, existsSync } from 'fs';
 import { join } from 'path';
-import { FEATURES } from '../../src/config/features';
 
 let failures = 0;
 const check = (ok: boolean, label: string) => {
@@ -46,7 +45,7 @@ for (const needle of [
 }
 
 // Flags: only the one still read
-check(JSON.stringify(Object.keys(FEATURES).sort()) === JSON.stringify(['nonRunningHistory']), 'features.ts holds only live flags');
+check(!existsSync('src/config/features.ts'), 'no feature flags: deleted features live in git history');
 
 // Settings: Nostr is named, agent sharing uses the npub only
 const keys = readFileSync('src/components/settings/PasswordSection.tsx', 'utf8');

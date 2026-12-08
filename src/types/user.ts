@@ -28,44 +28,6 @@ export interface User {
   displayName?: string; // display_name from Nostr profile
 }
 
-// Sync Status Types
-export interface SyncSource {
-  provider: 'healthkit' | 'googlefit' | 'nostr';
-  isConnected: boolean;
-  lastSync?: string;
-  permissions: string[];
-}
-
-// Profile Screen Data Types
-export interface ProfileScreenData {
-  user: User;
-  wallet: any; // Reference wallet types from wallet.ts
-  syncSources: SyncSource[];
-  recentWorkouts: any[]; // Reference workout types from workout.ts
-  notificationSettings: NotificationSettings;
-  currentTeam?: any; // User's current team data (deprecated - use teams/primaryTeamId)
-  teams?: any[]; // All teams user is a member of (multi-team support)
-  primaryTeamId?: string; // User's designated primary/favorite team
-  subscription?: {
-    type: 'captain' | 'member';
-    status: 'active' | 'expired' | 'cancelled';
-  };
-}
-
-// Profile Tab Types
-export type ProfileTab = 'workouts' | 'account' | 'notifications';
-
-// Notification Settings
-export interface NotificationSettings {
-  eventNotifications: boolean;
-  leagueUpdates: boolean;
-  teamAnnouncements: boolean;
-  bitcoinRewards: boolean;
-  challengeUpdates: boolean;
-  liveCompetitionUpdates: boolean;
-  workoutReminders: boolean;
-}
-
 // Enhanced Authentication Types for Phase 1
 export interface AuthResult {
   success: boolean;
@@ -75,20 +37,6 @@ export interface AuthResult {
   needsWalletCreation?: boolean;
   error?: string;
   nsec?: string; // Password for onboarding display
-}
-
-export interface CreateUserData {
-  name: string;
-  email?: string;
-  npub: string;
-  nsec?: string; // Will be stored locally, not in database
-  authProvider: AuthProvider;
-  role?: 'member' | 'captain';
-}
-
-export interface RoleSelectionData {
-  role: 'member' | 'captain';
-  personalWalletAddress?: string;
 }
 
 // Extended User interface with wallet info

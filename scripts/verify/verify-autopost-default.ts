@@ -30,31 +30,23 @@ async function main() {
   };
 
   // Fresh install: nothing stored -> auto-post ON
-  Svc.clearCache();
+  (Svc as any).cachedAutoPost = null;
   check('fresh install defaults ON', await Svc.isAutoPostEnabled(), true);
 
   // Explicit opt-out survives
   await Svc.setAutoPostEnabled(false);
-  Svc.clearCache();
+  (Svc as any).cachedAutoPost = null;
   check('explicit opt-out stays off', await Svc.isAutoPostEnabled(), false);
 
   // Explicit opt-in
   await Svc.setAutoPostEnabled(true);
-  Svc.clearCache();
+  (Svc as any).cachedAutoPost = null;
   check('explicit opt-in stays on', await Svc.isAutoPostEnabled(), true);
 
   // Legacy garbage value -> treated as ON (only literal 'false' disables)
   store.set('@runstr:auto_post_nostr', 'banana');
-  Svc.clearCache();
+  (Svc as any).cachedAutoPost = null;
   check('non-false value reads as ON', await Svc.isAutoPostEnabled(), true);
-
-  // One-time notice: first call true, second call false
-  check('notice shows first time', await Svc.shouldShowAutoPostNotice(), true);
-  check('notice never repeats', await Svc.shouldShowAutoPostNotice(), false);
-
-  // Format default unchanged
-  Svc.clearCache();
-  check('format still defaults to kind1301', await Svc.getPostFormat(), 'kind1301');
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed === 0 ? 0 : 1);

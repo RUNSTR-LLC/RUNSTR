@@ -7,7 +7,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { WorkoutType } from '../../types/workout';
 import type { Split } from '../activity/SplitTrackingService';
-import type { VerificationReceipt } from '../../types/verification';
 import { isDuplicateWorkout, type DedupCandidate } from '../../utils/workoutDedup';
 
 /**
@@ -88,8 +87,6 @@ export interface LocalWorkout {
   weightsPerSet?: number[]; // Array of weights per set (e.g., [135, 145, 155])
   restTime?: number; // Rest between sets in seconds
   weight?: number; // Average weight used in pounds or kilograms
-  // Verification (camera-verified workouts)
-  verificationReceipt?: VerificationReceipt;
 
   // Fitness test-specific fields
   fitnessTestScore?: number; // Composite score 0-300
@@ -128,8 +125,7 @@ export interface LocalWorkout {
   nostrEventId?: string; // Set when synced
   syncedAt?: string; // ISO timestamp when synced
 
-  // Manual entry flag for competition filtering
-  isManualEntry?: boolean; // True for custom/manual workouts (excluded from competitions)
+  isManualEntry?: boolean; // Published with source=manual
 
 }
 

@@ -379,9 +379,8 @@ export const ProfileEditScreen: React.FC = () => {
                   color={theme.colors.textMuted}
                 />
                 <Text style={styles.helperText}>
-                  Your Lightning address allows others to send you Bitcoin tips
-                  (zaps). This is where you'll receive rewards, challenge
-                  winnings, and donations.
+                  Your Lightning address lets others send you Bitcoin tips
+                  (zaps).
                 </Text>
               </View>
             </View>

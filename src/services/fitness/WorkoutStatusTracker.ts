@@ -7,11 +7,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export type WorkoutStatus = {
   postedToNostr: boolean;
-  competedInNostr: boolean;
   postedAt?: string;
-  competedAt?: string;
   nostrEventId?: string;
-  competitionEventId?: string;
 };
 
 export class WorkoutStatusTracker {
@@ -79,7 +76,6 @@ export class WorkoutStatusTracker {
     // Return default status
     return {
       postedToNostr: false,
-      competedInNostr: false,
     };
   }
 
@@ -108,59 +104,6 @@ export class WorkoutStatusTracker {
   }
 
   /**
-   * Mark workout as competed (kind 1301)
-   */
-  async markAsCompeted(workoutId: string, eventId?: string): Promise<void> {
-    try {
-      const currentStatus = await this.getStatus(workoutId);
-      const updatedStatus: WorkoutStatus = {
-        ...currentStatus,
-        competedInNostr: true,
-        competedAt: new Date().toISOString(),
-        competitionEventId: eventId || currentStatus.competitionEventId,
-      };
-
-      const key = `@runstr:workout_status:${workoutId}`;
-      await AsyncStorage.setItem(key, JSON.stringify(updatedStatus));
-      this.statusCache.set(workoutId, updatedStatus);
-
-      console.log(`✅ Marked workout ${workoutId} as competed`);
-    } catch (error) {
-      console.error('Failed to mark workout as competed:', error);
-      throw error;
-    }
-  }
-
-  /**
-   * Check if workout can be posted
-   */
-  async canPost(workoutId: string): Promise<boolean> {
-    const status = await this.getStatus(workoutId);
-    return !status.postedToNostr;
-  }
-
-  /**
-   * Check if workout can be competed
-   */
-  async canCompete(workoutId: string): Promise<boolean> {
-    const status = await this.getStatus(workoutId);
-    return !status.competedInNostr;
-  }
-
-  /**
-   * Clear status for a workout
-   */
-  async clearStatus(workoutId: string): Promise<void> {
-    try {
-      const key = `@runstr:workout_status:${workoutId}`;
-      await AsyncStorage.removeItem(key);
-      this.statusCache.delete(workoutId);
-    } catch (error) {
-      console.error('Failed to clear workout status:', error);
-    }
-  }
-
-  /**
    * IDs of workouts already published to Nostr, from the cache loaded at startup
    */
   getPostedWorkoutIds(): Set<string> {
@@ -169,34 +112,6 @@ export class WorkoutStatusTracker {
       if (status.postedToNostr) ids.add(id);
     });
     return ids;
-  }
-
-  /**
-   * Get all tracked workout IDs
-   */
-  getTrackedWorkoutIds(): string[] {
-    return Array.from(this.statusCache.keys());
-  }
-
-  /**
-   * Clear all status data (for debugging)
-   */
-  async clearAllStatus(): Promise<void> {
-    try {
-      const keys = await AsyncStorage.getAllKeys();
-      const workoutKeys = keys.filter((k) =>
-        k.startsWith('@runstr:workout_status:')
-      );
-
-      if (workoutKeys.length > 0) {
-        await AsyncStorage.multiRemove(workoutKeys);
-      }
-
-      this.statusCache.clear();
-      console.log('✅ Cleared all workout status data');
-    } catch (error) {
-      console.error('Failed to clear all workout status:', error);
-    }
   }
 }
 

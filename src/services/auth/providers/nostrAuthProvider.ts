@@ -145,9 +145,6 @@ export class NostrAuthProvider {
         }
       }
 
-      // NutZap wallet initialization removed - service no longer available
-      // Wallet features handled externally via Supabase reward system
-
       // Get profile using DirectNostrProfileService (pure Nostr)
       const directUser =
         await DirectNostrProfileService.getCurrentUserProfile();
@@ -414,9 +411,6 @@ export class NostrAuthProvider {
       console.log(
         '✅ NostrAuthProvider: Current user pubkey stored for wallet verification'
       );
-
-      // NutZap wallet initialization removed - service no longer available
-      // Wallet features handled externally via Supabase reward system
 
       // Publish default profile to Nostr for new user
       try {

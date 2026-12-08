@@ -153,35 +153,11 @@ export const settingsStyles = StyleSheet.create({
     marginLeft: 8,
   },
 
-  // Modal overlay (used by default activity picker)
+  // Modal overlay
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.7)',
     justifyContent: 'flex-end',
-  },
-
-  // Rewards Subsection
-  rewardsSubsection: {
-    marginTop: 16,
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
-  },
-  rewardSettingRow: {
-    marginBottom: 8,
-  },
-  rewardSettingInfo: {
-    flex: 1,
-  },
-  rewardSettingTitle: {
-    fontSize: 15,
-    fontWeight: theme.typography.weights.semiBold,
-    color: theme.colors.text,
-    marginBottom: 2,
-  },
-  rewardSettingSubtitle: {
-    fontSize: 12,
-    color: theme.colors.textMuted,
   },
 
   // Backup Security Notice
@@ -202,70 +178,4 @@ export const settingsStyles = StyleSheet.create({
     lineHeight: 16,
   },
 
-  // Default Activity
-  defaultActivityValue: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  defaultActivityText: {
-    fontSize: 14,
-    color: theme.colors.accent,
-    fontWeight: theme.typography.weights.medium,
-  },
-  menuHandle: {
-    width: 40,
-    height: 4,
-    backgroundColor: theme.colors.border,
-    borderRadius: 2,
-    alignSelf: 'center',
-    marginBottom: 16,
-  },
-  defaultActivityPickerContainer: {
-    backgroundColor: theme.colors.cardBackground,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingTop: 12,
-    paddingBottom: 40,
-    paddingHorizontal: 20,
-    borderTopWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  defaultActivityPickerTitle: {
-    fontSize: 18,
-    fontWeight: theme.typography.weights.bold,
-    color: theme.colors.text,
-    textAlign: 'center',
-    marginBottom: 8,
-  },
-  defaultActivityPickerSubtitle: {
-    fontSize: 13,
-    color: theme.colors.textMuted,
-    textAlign: 'center',
-    marginBottom: 20,
-  },
-  defaultActivityOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-    backgroundColor: theme.colors.surface,
-    borderRadius: 12,
-    marginBottom: 8,
-    gap: 16,
-  },
-  defaultActivityOptionSelected: {
-    backgroundColor: 'rgba(255, 157, 66, 0.1)',
-    borderWidth: 1,
-    borderColor: theme.colors.orangeBright,
-  },
-  defaultActivityOptionText: {
-    flex: 1,
-    fontSize: 16,
-    color: theme.colors.text,
-  },
-  defaultActivityOptionTextSelected: {
-    fontWeight: theme.typography.weights.semiBold,
-    color: theme.colors.orangeBright,
-  },
 });

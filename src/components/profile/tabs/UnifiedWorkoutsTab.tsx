@@ -36,7 +36,6 @@ import { StatsCard } from '../StatsCard';
 import { WorkoutActionSheet, type WorkoutAction } from '../shared/WorkoutActionSheet';
 import { PressableScale } from '../../ui/PressableScale';
 import { isRunningWorkout } from '../../../utils/isRunningWorkout';
-import { FEATURES } from '../../../config/features';
 
 interface UnifiedWorkoutsTabProps {
   userId: string;
@@ -119,10 +118,7 @@ export const UnifiedWorkoutsTab: React.FC<UnifiedWorkoutsTabProps> = ({
   // Running-only display filter. Storage and sync are unaffected — this is the
   // single place history decides which workouts it shows.
   const visibleWorkouts = useMemo(
-    () =>
-      FEATURES.nonRunningHistory
-        ? mergedWorkouts
-        : mergedWorkouts.filter(isRunningWorkout),
+    () => mergedWorkouts.filter(isRunningWorkout),
     [mergedWorkouts]
   );
 

@@ -86,9 +86,6 @@ export class AmberAuthProvider {
       await AsyncStorage.setItem('@runstr:npub', npub);
       await AsyncStorage.setItem('@runstr:hex_pubkey', hexPubkey);
 
-      // NutZap wallet initialization removed - service no longer available
-      // Wallet features handled externally via Supabase reward system
-
       // Get profile from Nostr using DirectNostrProfileService
       let directUser = null;
       try {

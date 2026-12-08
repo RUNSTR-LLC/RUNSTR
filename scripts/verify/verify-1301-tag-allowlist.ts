@@ -9,14 +9,14 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 
 const src = readFileSync(
-  join(__dirname, '..', '..', 'src/services/nostr/workoutPublishingService.ts'),
+  join(__dirname, '..', '..', 'src/services/nostr/run1301.ts'),
   'utf8'
 );
 
-// Extract the PUBLIC_TAG_ALLOWLIST = new Set([ ... ]) literal.
-const m = src.match(/PUBLIC_TAG_ALLOWLIST\s*=\s*new Set\(\[([\s\S]*?)\]\)/);
+// Extract the PUBLIC_TAGS = new Set([ ... ]) literal.
+const m = src.match(/PUBLIC_TAGS\s*=\s*new Set\(\[([\s\S]*?)\]\)/);
 if (!m) {
-  console.log('❌ Could not find PUBLIC_TAG_ALLOWLIST in source');
+  console.log('❌ Could not find PUBLIC_TAGS in source');
   process.exit(1);
 }
 const allow = new Set(
@@ -50,8 +50,8 @@ for (const k of REQUIRED) {
 
 // The filter must be allowlist-based (fail-closed), not a denylist.
 check(
-  'uses allowlist filter (ALLOWLIST.has)',
-  /filter\(\(t\)\s*=>\s*PUBLIC_TAG_ALLOWLIST\.has\(t\[0\]\)\)/.test(src)
+  'uses allowlist filter (PUBLIC_TAGS.has)',
+  /filter\(\(t\)\s*=>\s*PUBLIC_TAGS\.has\(t\[0\]\)\)/.test(src)
 );
 check('no leftover PUBLIC_TAG_BLOCKLIST', !/PUBLIC_TAG_BLOCKLIST/.test(src));
 

@@ -410,7 +410,6 @@ const AppContent: React.FC<AppContentProps> = ({ onPermissionComplete }) => {
         AppInitializationService.initializeInBackground()
           .then(() => {
             console.log('✅ App: Background initialization completed');
-            // Rewards are now handled server-side via trigger_auto_reward()
           })
           .catch((error) => {
             console.error('❌ Background initialization error:', error);
@@ -434,7 +433,6 @@ const AppContent: React.FC<AppContentProps> = ({ onPermissionComplete }) => {
 
       return () => {
         clearTimeout(timer);
-        // Rewards handled server-side, no client cleanup needed
       };
     }
   }, [isAuthenticated, currentUser, hasInitialized]);

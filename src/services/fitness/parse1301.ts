@@ -61,7 +61,7 @@ function parseTags(event: Raw1301Event): NostrWorkout {
   let weight = 0;
   let mealType: string | undefined;
   let mealSize: string | undefined;
-  // Data source tracking (for filtering manual entries from competitions)
+  // The note's 'source' tag (gps, manual, ...)
   let dataSource: 'gps' | 'manual' | 'healthkit' | 'RUNSTR' | undefined;
   // NEW: Elevation, pace, splits parsing
   let elevationGain = 0;
@@ -204,7 +204,6 @@ function parseTags(event: Raw1301Event): NostrWorkout {
 
     // Source identification (to identify RUNSTR posts and manual entries)
     if (tag[0] === 'source' && tag[1]) {
-      // Capture source value for filtering manual entries from competitions
       const sourceValue = tag[1].toLowerCase();
       if (sourceValue === 'manual') {
         dataSource = 'manual';
@@ -273,7 +272,6 @@ function parseTags(event: Raw1301Event): NostrWorkout {
     elevationLoss: elevationLoss > 0 ? elevationLoss : undefined,
     // NEW: Splits data
     splits: splits.length > 0 ? splits : undefined,
-    // Data source for competition filtering (manual entries excluded from leaderboards)
     dataSource: dataSource,
     source: 'nostr',
     nostrEventId: event.id,
