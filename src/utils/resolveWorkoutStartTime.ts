@@ -17,7 +17,7 @@
  *
  * Kept as a standalone module (no imports) — pulled in directly by
  * scripts/verify/verify-1301-backfill.ts under tsx, which cannot resolve
- * Nuclear1301Service.ts because that file (via GlobalNDKService) drags in
+ * Nostr1301ImportService.ts because that file (via GlobalNDKService) drags in
  * NDK/React Native.
  */
 

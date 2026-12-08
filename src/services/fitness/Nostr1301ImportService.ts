@@ -5,7 +5,8 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Nuclear1301Service } from './Nuclear1301Service';
+import { nip19, NDKSubscriptionCacheUsage, type NDKEvent, type NDKKind } from '@nostr-dev-kit/ndk';
+import { parse1301Event } from './parse1301';
 import { GlobalNDKService } from '../nostr/GlobalNDKService';
 import LocalWorkoutStorageService from './LocalWorkoutStorageService';
 import type { WorkoutType } from '../../types/workout';
@@ -44,7 +45,7 @@ export class Nostr1301ImportService {
    */
   async importUserHistory(pubkey: string): Promise<ImportResult> {
     try {
-      const nostrWorkouts = await Nuclear1301Service.getInstance().getUserWorkouts(pubkey);
+      const nostrWorkouts = await this.fetchUserWorkouts(pubkey);
       const totalImported = await this.mergeIntoLocal(nostrWorkouts);
       return { success: true, totalImported };
     } catch (error) {
@@ -54,6 +55,54 @@ export class Nostr1301ImportService {
         totalImported: 0,
         error: error instanceof Error ? error.message : 'Unknown error',
       };
+    }
+  }
+
+  /**
+   * The user's kind 1301 notes from relays (up to 500), newest first.
+   * Resolves on EOSE, or after 5s if a relay never sends one. Never throws:
+   * any failure returns [], which callers treat as "nothing new".
+   */
+  private async fetchUserWorkouts(pubkey: string): Promise<NostrWorkout[]> {
+    if (!pubkey) return [];
+    try {
+      const hexPubkey = pubkey.startsWith('npub1')
+        ? (nip19.decode(pubkey).data as string)
+        : pubkey;
+      const ndk = await GlobalNDKService.getInstance();
+      const events: NDKEvent[] = [];
+      const subscription = ndk.subscribe(
+        { kinds: [1301 as NDKKind], authors: [hexPubkey], limit: 500 },
+        { cacheUsage: NDKSubscriptionCacheUsage.ONLY_RELAY }
+      );
+
+      await new Promise<void>((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          subscription.removeAllListeners('event');
+          subscription.removeAllListeners('eose');
+          subscription.stop();
+          resolve();
+        };
+        subscription.on('event', (event: NDKEvent) => {
+          if (event.kind !== 1301) return;
+          events.push(event);
+          if (events.length >= 500) finish();
+        });
+        subscription.on('eose', finish);
+        setTimeout(finish, 5000);
+      });
+
+      return events
+        .map((e) =>
+          parse1301Event({ id: e.id, pubkey: e.pubkey, created_at: e.created_at ?? 0, tags: e.tags })
+        )
+        .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
+    } catch (error) {
+      console.error('[1301Import] relay fetch failed:', error);
+      return [];
     }
   }
 
@@ -115,7 +164,7 @@ export class Nostr1301ImportService {
     try {
       if (!(await this.shouldBackfill())) return;
 
-      // Nuclear1301Service.getUserWorkouts() swallows every internal error
+      // fetchUserWorkouts() swallows every internal error
       // (relay connection failures included) and always resolves — even to
       // [] — rather than throwing, so its return value alone cannot tell
       // "the user genuinely has zero 1301 history" apart from "we're
@@ -128,7 +177,7 @@ export class Nostr1301ImportService {
       await GlobalNDKService.getInstance();
       const relaysReachable = await GlobalNDKService.waitForMinimumConnection(1, 5000);
 
-      const nostrWorkouts = await Nuclear1301Service.getInstance().getUserWorkouts(pubkey);
+      const nostrWorkouts = await this.fetchUserWorkouts(pubkey);
 
       if (relaysReachable) {
         // A genuine attempt reached at least one relay — stamp the full

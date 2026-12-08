@@ -24,7 +24,7 @@ RUNSTR used to be a three-pillar cardio/social/rewards app. **Phase 1** (2026-09
 - **One surface.** `BottomTabNavigator` has a single Home tab (bar hidden). `AppNavigator` is a Login-only stack — `App.tsx` swaps to `AuthenticatedNavigator` once a user exists. `ProfileScreen` is owner-only and takes just `user` and `onRefresh`. Live routes: MainTabs, Settings, HelpSupport, PrivacyPolicy, WorkoutHistory, ProfileEdit.
 - **Personal records are local.** `StatsCard` computes PRs from `LocalWorkoutStorageService`.
 - **Encrypted backup is chunked.** Workouts live in kind 30078 chunk events (`d` = `runstr-workout-backup:w0…wN`, 100 per chunk oldest-first, halved if over ~49KB compressed — the NIP-44 limit after base64). The main event (`d` = `runstr-workout-backup`) holds habits/journal/preferences and a `['chunks', N]` tag. Chunks publish before the main event; unchanged chunks are skipped, with a full re-send weekly. Logic in `src/services/backup/backupChunks.ts`. v1 single-event backups still restore. Amber users get 2 prompts per changed chunk.
-- **Restore + backfill on login.** `RestoreService.restoreInBackground()` runs once per install (`@runstr:auto_restore_done`) for nsec users, then `Nostr1301ImportService.backfillInBackground()` merges relay 1301s (throttled to once per 6 hours, `@runstr:last_1301_backfill`). Both are additive only and never block the UI. Amber users restore from Settings → Import (decrypt opens an Amber prompt).
+- **Restore + backfill on login.** `RestoreService.restoreInBackground()` runs once per install (`@runstr:auto_restore_done`) for nsec users, then `Nostr1301ImportService.backfillInBackground()` fetches the user's relay 1301s, parses them with `fitness/parse1301.ts` (pure; lenient toward other clients' tags), and merges them (throttled to once per 6 hours, `@runstr:last_1301_backfill`). Both are additive only and never block the UI. Amber users restore from Settings → Import (decrypt opens an Amber prompt).
 - **Flags.** `src/config/features.ts` holds only `nonRunningHistory` (`false`). Step tracking was deleted 2026-11-17 (`expo-android-pedometer` is still in `package.json`/`app.json` until the next native rebuild). Do not add flags for deleted features.
 - **Verification.** `scripts/verify/verify-fully-nostr.ts`, `verify-backup-chunks.ts`, and `verify-basics-surface.ts` (static). A simulator run confirming zero `supabase.co` requests and a real fresh-install restore has not been done yet.
 - **Finding dead code.** `python3 scripts/diagnostics/find-unreachable-files.py` lists src files unreachable from `index.js` (follows static imports, `require()`, and dynamic `import()`). `src/config/encryptedSecrets.ts` is unreachable but gitignored — leave it.
@@ -46,7 +46,6 @@ The rule: if it is not sign-in, tracking, history, or agent sharing, it does not
 
 Ask before deleting; each needs a small refactor, not just a file removal.
 
-- `Nuclear1301Service`: reachable, not audited.
 - Oversized files (`SimpleRunTracker`, `LocalWorkoutStorageService`, `healthKitService`, and ~20 others per `scripts/verify/audit-file-size-limit.ts`): over the 500-line limit; split only when a bug forces it.
 - `src/services/auth/__tests__/UnifiedSigningService.test.ts`: 7 tests fail (not touched by Phase 3).
 
