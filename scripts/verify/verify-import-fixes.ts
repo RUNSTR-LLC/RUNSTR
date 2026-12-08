@@ -24,7 +24,7 @@ check(runningCodes.join(',') === '37,71', `1. only running (37) and wheelchairRu
 check(/73: 'gym'/.test(map) && !/25: /.test(map), '1. mixedCardio is 73; hockey (25) is no longer gym');
 check((hk.match(/HK_WORKOUT_TYPE_MAP\[/g) || []).length === 1, '1. every HealthKit type lookup goes through mapHKType');
 const hist = read('src/components/profile/tabs/useHealthAppWorkouts.ts');
-check(hist.includes('mapHKType(w.workoutActivityType)') && !hist.includes("|| 'running'"), '1. History recomputes cached Apple Health types');
+check(!hist.includes("|| 'running'"), '1. History has no running fallback for Apple Health types');
 
 const auth = read('src/contexts/AuthContext.tsx');
 check(auth.includes('const storedNpub = await readNpubWithRetry()'), '2. launch reads the npub with one retry');

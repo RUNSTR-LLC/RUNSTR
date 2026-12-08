@@ -630,33 +630,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     };
   }, [checkStoredCredentials]);
 
-  // Sync health platform workouts on app foreground and cold start
-  // Replaces the disabled BackgroundSyncService (which conflicted with active GPS tracking).
-  // This is safe because it only fires on foreground (user isn't mid-workout) and has a 5-min throttle.
-  useEffect(() => {
-    if (!isAuthenticated || isInitializing) return;
-
-    const { AppStateManager } = require('../services/core/AppStateManager');
-    const { HealthSyncManager } = require('../services/fitness/HealthSyncManager');
-
-    // Run once on cold start (delayed to avoid blocking startup)
-    const timer = setTimeout(() => {
-      HealthSyncManager.syncTodayToLeaderboard().catch(() => {});
-    }, 3000);
-
-    // Run on each foreground transition
-    const unsubscribe = AppStateManager.onStateChange((isActive: boolean) => {
-      if (isActive) {
-        HealthSyncManager.syncTodayToLeaderboard().catch(() => {});
-      }
-    });
-
-    return () => {
-      clearTimeout(timer);
-      unsubscribe();
-    };
-  }, [isAuthenticated, isInitializing]);
-
   // Phase 2: the Android background sync task only submitted to Supabase and
   // was removed. Unregister it so installs that registered it stop waking up.
   useEffect(() => {

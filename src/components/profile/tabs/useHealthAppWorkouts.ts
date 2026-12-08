@@ -7,7 +7,7 @@
 import { useState, useEffect } from 'react';
 import { Platform } from 'react-native';
 import Toast from 'react-native-toast-message';
-import healthKitService, { mapHKType } from '../../../services/fitness/healthKitService';
+import healthKitService from '../../../services/fitness/healthKitService';
 import healthConnectService from '../../../services/fitness/healthConnectService';
 import type { Workout } from '../../../types/workout';
 
@@ -49,11 +49,6 @@ export function useHealthAppWorkouts(userId: string) {
     try {
       let workouts: Workout[] = [];
       if (Platform.OS === 'ios') {
-        const cached = await healthKitService.getCachedWorkouts();
-        if (cached && cached.length > 0) {
-          workouts = transformHealthKitWorkouts(cached);
-          setHealthWorkouts(workouts);
-        }
         const fresh = await healthKitService.getRecentWorkouts(userId, 30);
         if (fresh) { workouts = fresh; setHealthWorkouts(workouts); }
       } else if (Platform.OS === 'android') {
@@ -71,22 +66,6 @@ export function useHealthAppWorkouts(userId: string) {
       setIsHealthSyncing(false);
     }
   };
-
-  // HealthKit returns startDate/endDate as Date objects; coerce to ISO strings
-  // so every Workout in the timeline carries a consistent string timestamp.
-  const toIso = (d: any): string =>
-    typeof d === 'string' ? d : d ? new Date(d).toISOString() : '';
-
-  const transformHealthKitWorkouts = (cached: any[]): Workout[] =>
-    cached.map((w) => ({
-      id: w.UUID || w.id || `hk_${Date.now()}`,
-      // Recompute from Apple's code: older caches labeled unknown types 'running'
-      userId, type: mapHKType(w.workoutActivityType) as Workout['type'],
-      source: 'healthkit' as const, duration: w.duration,
-      distance: w.totalDistance || 0, calories: w.totalEnergyBurned || 0,
-      startTime: toIso(w.startDate), endTime: toIso(w.endDate), syncedAt: new Date().toISOString(),
-      metadata: { sourceApp: w.sourceName, healthKitId: w.UUID },
-    }));
 
   const transformHealthConnectWorkouts = (cached: any[]): Workout[] =>
     cached.map((w) => ({

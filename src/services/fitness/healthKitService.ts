@@ -1,8 +1,7 @@
 /**
- * HealthKit Service - Fixed Implementation with Performance Optimizations
- * Real iOS HealthKit integration for automatic workout sync
- * Integrates with existing fitness architecture and competition system
- * Includes progressive loading, timeout protection, and proper error handling
+ * HealthKit Service - reads Apple Health workouts for History (iOS).
+ * Workouts are read live when History opens; they are not stored in local
+ * history or published.
  */
 
 import { Platform, InteractionManager } from 'react-native';
@@ -49,22 +48,6 @@ if (Platform.OS === 'ios') {
     ExpoHealthKit = null;
   }
 }
-
-// Enhanced HealthKit permissions configuration (NIP-101e requirements)
-const HEALTHKIT_READ_PERMISSIONS = [
-  'ActiveEnergyBurned',
-  'DistanceWalkingRunning',
-  'DistanceCycling',
-  'HeartRate',
-  'Workout',
-  // New additions for richer workout data
-  'StepCount',
-  'FlightsClimbed',
-  'VO2Max',
-  'RestingHeartRate',
-  'HeartRateVariabilitySDNN',
-  // Note: WorkoutRoute requires special handling and additional configuration
-];
 
 // HKWorkoutActivityType codes (Apple's enum, as exposed by @yzlin/expo-healthkit).
 // Anything not listed here is 'other' — never guess 'running', or non-runs
@@ -117,7 +100,6 @@ export class HealthKitService {
   private lastSyncAt?: Date;
   private readonly DEFAULT_TIMEOUT = 60000; // 60 seconds (increased for large workout libraries)
   private readonly PERMISSION_TIMEOUT = 30000; // 30 seconds for permissions (increased for careful users)
-  private abortController: AbortController | null = null;
   private isModuleAvailable: boolean = false;
 
   private constructor() {
@@ -199,7 +181,7 @@ export class HealthKitService {
   }
 
   /**
-   * Safe wrapper for all HealthKit operations with proper timeout and abort handling
+   * Runs a HealthKit call with a timeout
    */
   private async executeWithTimeout<T>(
     operation: () => Promise<T>,
@@ -210,14 +192,9 @@ export class HealthKitService {
       throw new Error('HealthKit not available');
     }
 
-    const timeoutId = setTimeout(() => {
-      if (this.abortController) {
-        this.abortController.abort();
-      }
-    }, timeoutMs);
-
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
-      setTimeout(() => {
+      timeoutId = setTimeout(() => {
         reject(new Error(`${operationName} timed out after ${timeoutMs}ms`));
       }, timeoutMs);
     });
@@ -373,304 +350,6 @@ export class HealthKitService {
   }
 
   /**
-   * Sync workouts from HealthKit to RUNSTR database
-   */
-  async syncWorkouts(
-    userId: string,
-    teamId?: string
-  ): Promise<HealthKitSyncResult> {
-    if (!this.isAuthorized) {
-      const initResult = await this.initialize();
-      if (!initResult.success) {
-        return { success: false, error: initResult.error };
-      }
-    }
-
-    if (this.syncInProgress) {
-      return { success: false, error: 'Sync already in progress' };
-    }
-
-    this.syncInProgress = true;
-    debugLog(`HealthKit: Starting sync for user ${userId}`);
-
-    try {
-      // Fetch workouts from last 30 days
-      const healthKitWorkouts = await this.fetchRecentWorkouts();
-      debugLog(`HealthKit: Fetched ${healthKitWorkouts.length} workouts`);
-
-      // Process and save new workouts
-      let newWorkouts = 0;
-      let skippedWorkouts = 0;
-
-      for (const hkWorkout of healthKitWorkouts) {
-        const normalized = this.normalizeWorkout(hkWorkout, userId, teamId);
-        if (normalized) {
-          const saveResult = await this.saveWorkout(normalized);
-          if (saveResult === 'saved') {
-            newWorkouts++;
-          } else if (saveResult === 'skipped') {
-            skippedWorkouts++;
-          }
-        }
-      }
-
-      this.lastSyncAt = new Date();
-      debugLog(
-        `HealthKit: Sync complete - ${newWorkouts} new, ${skippedWorkouts} skipped`
-      );
-
-      return {
-        success: true,
-        workoutsCount: healthKitWorkouts.length,
-        newWorkouts,
-        skippedWorkouts,
-      };
-    } catch (error) {
-      errorLog('HealthKit: Sync failed:', error);
-      return {
-        success: false,
-        error: `Sync failed: ${
-          error instanceof Error ? error.message : 'Unknown error'
-        }`,
-      };
-    } finally {
-      this.syncInProgress = false;
-    }
-  }
-
-  /**
-   * Fetch workouts progressively with chunk loading
-   */
-  async fetchWorkoutsProgressive(
-    startDate: Date,
-    endDate: Date,
-    onProgress?: (progress: {
-      current: number;
-      total: number;
-      workouts: number;
-    }) => void
-  ): Promise<HealthKitWorkout[]> {
-    // Check authorization FIRST before attempting to fetch
-    if (!this.isAuthorized) {
-      console.log('🔍 HealthKit: Not authorized, attempting to initialize...');
-      const initResult = await this.initialize();
-      if (!initResult.success) {
-        throw new Error(
-          `HealthKit not authorized: ${initResult.error || 'Permission denied'}`
-        );
-      }
-    }
-
-    if (this.syncInProgress) {
-      throw new Error('Sync already in progress');
-    }
-
-    this.syncInProgress = true;
-    this.abortController = new AbortController();
-
-    console.log(
-      `📱 HealthKit: Starting progressive fetch from ${startDate.toLocaleDateString()} to ${endDate.toLocaleDateString()}`
-    );
-
-    try {
-      const chunks = this.createDateChunks(startDate, endDate, 7); // 7-day chunks
-      const allWorkouts: HealthKitWorkout[] = [];
-      const processedIds = new Set<string>();
-
-      console.log(
-        `📊 HealthKit: Created ${chunks.length} date chunks for fetching`
-      );
-
-      for (let i = 0; i < chunks.length; i++) {
-        // Check if aborted
-        if (this.abortController.signal.aborted) {
-          throw new Error('Sync cancelled');
-        }
-
-        const chunk = chunks[i];
-
-        try {
-          const workouts = await this.fetchWorkoutChunk(chunk.start, chunk.end);
-
-          // Deduplicate
-          const uniqueWorkouts = workouts.filter((w) => {
-            const workoutId = w.id || w.UUID;
-            if (processedIds.has(workoutId)) return false;
-            processedIds.add(workoutId);
-            return true;
-          });
-
-          allWorkouts.push(...uniqueWorkouts);
-
-          // Report progress
-          onProgress?.({
-            current: i + 1,
-            total: chunks.length,
-            workouts: allWorkouts.length,
-          });
-
-          console.log(
-            `📊 HealthKit: Chunk ${i + 1}/${
-              chunks.length
-            } complete, total workouts: ${allWorkouts.length}`
-          );
-
-          // Allow UI to breathe between chunks
-          await new Promise((resolve) => setTimeout(resolve, 50));
-        } catch (error) {
-          console.warn(
-            `⚠️ HealthKit: Failed to fetch chunk ${i + 1}/${chunks.length}:`,
-            error
-          );
-          // Continue with next chunk instead of failing entirely
-        }
-      }
-
-      // Cache the results
-      await this.cacheWorkouts(allWorkouts);
-
-      console.log(
-        `✅ HealthKit: Progressive fetch complete, found ${allWorkouts.length} workouts`
-      );
-
-      return allWorkouts;
-    } finally {
-      this.syncInProgress = false;
-      this.abortController = null;
-    }
-  }
-
-  /**
-   * Fetch a single chunk of workouts
-   */
-  private async fetchWorkoutChunk(
-    startDate: Date,
-    endDate: Date
-  ): Promise<HealthKitWorkout[]> {
-    return this.executeWithTimeout(
-      async () => {
-        // HealthKit library expects Date objects, NOT ISO strings
-        const query = {
-          from: startDate,
-          to: endDate,
-          limit: 100,
-        };
-
-        console.log(
-          `📱 Querying HealthKit workouts from ${startDate.toLocaleDateString()} to ${endDate.toLocaleDateString()}`
-        );
-        console.log('📊 Query object being sent:', {
-          from: startDate.toISOString(),
-          to: endDate.toISOString(),
-          limit: query.limit,
-        });
-
-        let results;
-        try {
-          results = await ExpoHealthKit.queryWorkouts(query);
-          console.log(
-            `📱 HealthKit query successful, returned ${
-              results?.length || 0
-            } raw workouts`
-          );
-
-          // Log first workout for debugging if any exist
-          if (results && results.length > 0) {
-            console.log(
-              '🏃 First workout sample:',
-              JSON.stringify(results[0], null, 2)
-            );
-          }
-        } catch (queryError) {
-          console.error('❌ HealthKit queryWorkouts failed:', queryError);
-          console.error('Query that failed:', query);
-          throw queryError;
-        }
-
-        // Transform and validate
-        const validWorkouts = (results || [])
-          .filter((w: any) => {
-            if (!w.uuid) {
-              console.warn('⚠️  Workout missing UUID, skipping:', w);
-              return false;
-            }
-            if (!w.duration || w.duration < 60) {
-              console.log(
-                `⏱️  Workout too short (${w.duration}s), skipping:`,
-                w.uuid
-              );
-              return false;
-            }
-            return true;
-          })
-          .map((w: any) => this.transformWorkout(w));
-
-        console.log(`✅ Returning ${validWorkouts.length} valid workouts`);
-        return validWorkouts;
-      },
-      10000,
-      'Workout chunk fetch'
-    );
-  }
-
-  /**
-   * Transform HealthKit workout to our format with activity type mapping
-   */
-  private transformWorkout(hkWorkout: any): HealthKitWorkout {
-    const sourceName = hkWorkout.sourceName || 'Unknown';
-
-    const activityType = mapHKType(hkWorkout.workoutActivityType);
-
-    return {
-      UUID: hkWorkout.uuid,
-      id: `healthkit_${hkWorkout.uuid}`,
-      startDate: hkWorkout.startDate,
-      endDate: hkWorkout.endDate,
-      duration: hkWorkout.duration || 0,
-      totalDistance: hkWorkout.totalDistance || 0,
-      totalEnergyBurned: hkWorkout.totalEnergyBurned || 0,
-      workoutActivityType: hkWorkout.workoutActivityType || 0,
-      sourceName: sourceName,
-      activityType: activityType,
-    };
-  }
-
-  /**
-   * Create date chunks for progressive loading
-   */
-  private createDateChunks(
-    startDate: Date,
-    endDate: Date,
-    daysPerChunk: number
-  ) {
-    const chunks = [];
-    let current = new Date(startDate);
-
-    while (current < endDate) {
-      const chunkEnd = new Date(current);
-      chunkEnd.setDate(chunkEnd.getDate() + daysPerChunk);
-
-      chunks.push({
-        start: new Date(current),
-        end: chunkEnd > endDate ? endDate : chunkEnd,
-      });
-
-      current = chunkEnd;
-    }
-
-    return chunks;
-  }
-
-  /**
-   * Fetch recent workouts from HealthKit (backward compatibility)
-   */
-  private async fetchRecentWorkouts(): Promise<HealthKitWorkout[]> {
-    const startDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-    const endDate = new Date();
-    return this.fetchWorkoutsProgressive(startDate, endDate);
-  }
-
-  /**
    * Normalize HealthKit workout to RUNSTR WorkoutData format
    */
   private normalizeWorkout(
@@ -721,47 +400,6 @@ export class HealthKitService {
     } catch (error) {
       errorLog('HealthKit: Error normalizing workout:', error, hkWorkout);
       return null;
-    }
-  }
-
-  /**
-   * Save workout to AsyncStorage cache (returns 'saved', 'skipped', or 'error')
-   * Pure Nostr architecture - workouts are cached locally, published via other services
-   * Also triggers daily reward check on new saves.
-   */
-  private async saveWorkout(
-    workout: WorkoutData
-  ): Promise<'saved' | 'skipped' | 'error'> {
-    try {
-      // Check if workout already exists in cache
-      const cacheKey = `healthkit_workout_${workout.id}`;
-      const existing = await AsyncStorage.getItem(cacheKey);
-
-      if (existing) {
-        return 'skipped'; // Already exists
-      }
-
-      // Save to local cache (AsyncStorage)
-      await AsyncStorage.setItem(
-        cacheKey,
-        JSON.stringify({
-          ...workout,
-          cachedAt: new Date().toISOString(),
-        })
-      );
-
-      debugLog(
-        `HealthKit: Cached workout - ${workout.type}, ${workout.duration}s`
-      );
-
-      // NOTE: Reward trigger removed - HealthKit imports should NOT trigger rewards
-      // Only user-generated workouts (gps_tracker, manual_entry, daily_steps) trigger rewards
-      // This is handled in LocalWorkoutStorageService.checkStreakAndReward()
-
-      return 'saved';
-    } catch (error) {
-      errorLog('HealthKit: Error caching workout:', error);
-      return 'error';
     }
   }
 
@@ -840,28 +478,6 @@ export class HealthKitService {
   }
 
   /**
-   * Get current service status with real iOS authorization check
-   */
-  async getStatusWithRealCheck(): Promise<{
-    available: boolean;
-    authorized: boolean;
-    syncInProgress: boolean;
-    lastSyncAt?: string;
-  }> {
-    const actuallyAuthorized = await this.checkActualAuthorizationStatus();
-
-    // Update our session flag and persist to match reality
-    await this.saveAuthorizationStatus(actuallyAuthorized);
-
-    return {
-      available: HealthKitService.isAvailable(),
-      authorized: actuallyAuthorized,
-      syncInProgress: this.syncInProgress,
-      lastSyncAt: this.lastSyncAt?.toISOString(),
-    };
-  }
-
-  /**
    * Save authorization status to both memory and persistent storage
    */
   private async saveAuthorizationStatus(authorized: boolean): Promise<void> {
@@ -875,128 +491,6 @@ export class HealthKitService {
       debugLog(`HealthKit: Saved authorization status: ${authorized}`);
     } catch (error) {
       debugLog('HealthKit: Failed to save authorization status:', error);
-    }
-  }
-
-  /**
-   * Force re-authorization (useful for troubleshooting)
-   */
-  async reauthorize(): Promise<{ success: boolean; error?: string }> {
-    await this.saveAuthorizationStatus(false);
-    return await this.initialize();
-  }
-
-  /**
-   * Cache workouts to AsyncStorage
-   * Also auto-submits NEW cardio workouts to Supabase for leaderboard tracking.
-   */
-  private async cacheWorkouts(workouts: HealthKitWorkout[]): Promise<void> {
-    try {
-      const cacheKey = 'healthkit_workouts_cache';
-
-      const cacheData = {
-        workouts,
-        timestamp: Date.now(),
-        version: '1.0',
-      };
-
-      await AsyncStorage.setItem(cacheKey, JSON.stringify(cacheData));
-      debugLog(`HealthKit: Cached ${workouts.length} workouts`);
-    } catch (error) {
-      console.warn('Failed to cache workouts:', error);
-    }
-  }
-
-  /**
-   * Get cached workouts from AsyncStorage
-   */
-  async getCachedWorkouts(): Promise<HealthKitWorkout[] | null> {
-    try {
-      const cacheKey = 'healthkit_workouts_cache';
-      const cached = await AsyncStorage.getItem(cacheKey);
-
-      if (!cached) return null;
-
-      const cacheData = JSON.parse(cached);
-      const cacheAge = Date.now() - cacheData.timestamp;
-
-      // Cache valid for 5 minutes
-      if (cacheAge > 5 * 60 * 1000) {
-        debugLog('HealthKit: Cache expired');
-        return null;
-      }
-
-      debugLog(
-        `HealthKit: Retrieved ${cacheData.workouts.length} cached workouts`
-      );
-      return cacheData.workouts;
-    } catch (error) {
-      console.warn('Failed to get cached workouts:', error);
-      return null;
-    }
-  }
-
-  /**
-   * Cancel ongoing sync operation
-   */
-  cancelSync(): void {
-    if (this.abortController) {
-      this.abortController.abort();
-      debugLog('HealthKit: Sync cancelled by user');
-    }
-  }
-
-  /**
-   * Get sync statistics from local cache
-   */
-  async getSyncStats(userId: string): Promise<{
-    totalHealthKitWorkouts: number;
-    recentSyncs: number;
-    lastSyncDate?: string;
-  }> {
-    try {
-      // Get all cached HealthKit workouts for this user
-      const keys = await AsyncStorage.getAllKeys();
-      const healthKitKeys = keys.filter((key) =>
-        key.startsWith('healthkit_workout_')
-      );
-
-      let totalCount = 0;
-      let recentCount = 0;
-      const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-
-      for (const key of healthKitKeys) {
-        try {
-          const workoutData = await AsyncStorage.getItem(key);
-          if (workoutData) {
-            const workout = JSON.parse(workoutData);
-            if (workout.userId === userId) {
-              totalCount++;
-              if (
-                workout.cachedAt &&
-                new Date(workout.cachedAt) > sevenDaysAgo
-              ) {
-                recentCount++;
-              }
-            }
-          }
-        } catch (parseError) {
-          // Skip corrupted entries
-          continue;
-        }
-      }
-
-      return {
-        totalHealthKitWorkouts: totalCount,
-        recentSyncs: recentCount,
-        lastSyncDate: this.lastSyncAt?.toISOString(),
-      };
-    } catch (error) {
-      errorLog('HealthKit: Error getting sync stats:', error);
-      return {
-        totalHealthKitWorkouts: 0,
-        recentSyncs: 0,
-      };
     }
   }
 
