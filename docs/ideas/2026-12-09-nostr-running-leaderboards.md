@@ -1,6 +1,6 @@
 # Idea: running leaderboards from kind 1301 notes instead of Supabase
 
-Status: reviewed 2026-12-09, not scheduled. iPhone/Android app; no server
+Status: BUILT 2026-12-09 as a weekly board on a restored Leaderboard tab (see CLAUDE.md "Leaderboard"). Kept for the review notes and the run-to-earn open question. iPhone/Android app; no server
 needed for the board itself. Cheating is out of scope for now (no money is
 tied to rank).
 
