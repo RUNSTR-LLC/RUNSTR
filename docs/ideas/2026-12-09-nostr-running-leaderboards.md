@@ -1,85 +1,103 @@
-# Idea: running leaderboards built from kind 1301 notes (no Supabase)
+# Idea: running leaderboards from kind 1301 notes instead of Supabase
 
-Status: exploring, 2026-12-09. Not scheduled. Needs a design pass
-(brainstorm → spec) before any code, and a North Star update if it ships:
-Phase 3 defines the app as sign-in, track, history, agent sharing.
+Status: reviewed 2026-12-09, not scheduled. iPhone/Android app; no server
+needed for the board itself. Cheating is out of scope for now (no money is
+tied to rank).
 
-## What we had
+## Where the leaderboard is today
 
-Until Phase 2 (deleted 2026-10-18, `58b6cd7d`, `d46db642`) the app showed daily
-5K / 10K / Half / Marathon (+ steps, cycling) leaderboards from Supabase:
-`DailyLeaderboardService.ts`, `useSupabaseLeaderboard.ts`,
-`LeaderboardsScreen.tsx`. Rows came from server-computed columns
-(`time_5k_seconds`, …) plus cached profile name/picture, and the user's own
-unsynced runs were merged in locally ("hybrid") so you always saw yourself.
+- **Shipped app (v1.9.9, tag `bd9ef127`, 2026-06-29):** has the leaderboard
+  section. Daily 5K / 10K / Half / Marathon (plus steps and cycling) from
+  Supabase.
+- **`main` (unreleased Phase 2/3):** the leaderboard files were deleted on
+  2026-10-18 (`d46db642`, `58b6cd7d`). The next build from `main` ships
+  **without** a leaderboard unless it is restored. So the work is "restore the
+  v1.9.9 section and swap its data source", not a new feature.
 
-Those files moved **from** Nostr **to** Supabase on purpose. Their headers give
-the two reasons:
-1. Speed: "~200–500ms vs 3–5s with Nostr".
-2. Anti-cheat: "only app-submitted, server-validated workouts count".
+## How v1.9.9 works (files at tag v1.9.9)
 
-A Nostr version has to answer both.
+| Layer | File | Lines | Keep? |
+|---|---|---|---|
+| Screen | `src/screens/LeaderboardsScreen.tsx` | 178 | Yes. Pull-to-refresh drops the Supabase retry, step sync and HealthSyncManager calls |
+| Content | `src/components/compete/LeaderboardsContent.tsx` | 325 | Yes. Swap one call; drop steps/cycling cards |
+| Card | `src/components/team/DailyLeaderboardCard.tsx` | 325 | Yes, unchanged (takes `LeaderboardEntry[]`) |
+| Data | `src/services/competition/DailyLeaderboardService.ts` | 545 | **Replace** |
+| Hybrid | `PendingSubmissionService` | — | Replace with local runs from `LocalWorkoutStorageService` |
+
+Data flow: `LeaderboardsContent` calls
+`DailyLeaderboardService.getGlobalDailyLeaderboards(forceRefresh)`, which:
+1. returns the 5-min cache unless forced
+2. queries `workout_submissions` for today with `source=eq.app`, plus `banned_users`
+3. builds one board per distance: best time per npub, sorted ascending
+4. merges the user's own unsynced runs ("hybrid") so they always see themselves
+5. caches the result
+
+`LeaderboardEntry` = `{ rank, npub, name, picture?, score, formattedScore,
+workoutCount, isPending? }`. Keeping this shape means the UI doesn't change.
+
+v1.9.9 already planned this move: `LeaderboardsContent`'s header describes a
+future `NostrLeaderboardService` (an aggregator publishing one kind 30150
+note). It was never built.
+
+The best-time math already exists in `supabase/functions/sync-nostr-workouts/index.ts`:
+`calculateTargetTime(splits, totalKm, totalSec, targetKm)` (exact split, else
+interpolate from the nearest split, else average pace) and `MIN_TARGET_TIMES`
+(world-record floors). It is pure and ports straight into the app.
+
+## Proposed swap
+
+New `NostrLeaderboardService.getDailyLeaderboards(forceRefresh)` returning the
+same `DailyLeaderboards` shape (running boards only):
+
+1. **Query:** `{kinds:[1301], '#t':['Running','running'], since: localMidnight}`
+   on the GlobalNDK relays. `#t` is relay-indexed. RUNSTR sets `created_at` to
+   the run's start.
+2. **Fast:** show the board on the first relay's EOSE (~250–330 ms measured),
+   keep the subscription open for about 1.5 s for stragglers, and never wait
+   on a stalled relay (nos.lol sent no EOSE in 6 s).
+3. **Parse:** existing `parse1301Event` (gives splits and total distance and
+   duration) + ported `calculateTargetTime`; one best time per npub per distance.
+4. **Hybrid:** merge today's local runs from `LocalWorkoutStorageService`, so a
+   run shows up before (or without) a successful publish.
+5. **Names and pictures:** one batched kind 0 query for the ranked authors via
+   the existing profile cache (30-day TTL). Supabase stored these per row
+   instead.
+6. **Cache:** UnifiedNostrCache, stale-while-revalidate: paint cached, then
+   refresh.
+
+Rough size: one service (~200 lines) + a pure `bestEfforts.ts` (~60) replacing
+545 + the pending-submission service.
 
 ## Measured 2026-12-09 (`scripts/diagnostics/probe-1301-leaderboard-query.ts`)
 
-All kind 1301 notes from the last 7 days, per relay:
-
-| Relay | Notes / 7d | Authors | EOSE |
+| Relay | 1301 notes / 7d | Authors | EOSE |
 |---|---|---|---|
 | relay.damus.io | 8 | 5 | 247 ms |
 | relay.primal.net | 16 | 8 | 326 ms |
 | nos.lol | 0 | 0 | none in 6 s |
 
-Running notes (`#t` running/Running): 2 in the last 24h, 3 in 7 days.
+Running notes on relays: 2 in the last 24h, 3 in 7 days. The board will be
+thinner than the Supabase one (which had every app submission), until more
+runs are published. A "this week" toggle may be worth having.
 
-What this says:
-- **Speed is a relay-latency problem, not a data problem.** A whole week of
-  running notes is ~2 KB. Healthy relays answer in ~300 ms; the old 3–5 s was
-  waiting on the slowest relay (nos.lol never sent EOSE). Fix: render on the
-  first EOSE, keep listening for late events, cap each relay at ~1.5 s.
-- **A daily board would almost always be empty.** Weekly, monthly or all-time
-  best efforts fit the actual volume far better.
-- **Tags are inconsistent.** RUNSTR notes use both `t=running` and
-  `t=Running` (older versions). Query both. Other clients (POWR/Amethyst) put
-  exercise-template references in `exercise` and are not runs.
+## Decisions needed
 
-## How it could work (fast)
+- Entry point: `main` has one Home screen (tab bar hidden). Bring back a tab,
+  or a Leaderboard button on Home?
+- Daily only (as v1.9.9), or daily + weekly?
+- Distances: 5K/10K/Half/Marathon only (running-only app), drop steps/cycling.
 
-1. **Query:** `{kinds:[1301], '#t':['Running','running'], since: periodStart}`
-   on the existing GlobalNDK relays. `#t` is a relay-indexed single-letter
-   tag, so the relay does the filtering. RUNSTR sets `created_at` to the run's
-   start, so `since` matches when the run happened.
-2. **Ranking:** best 5K = `split` tag 5's elapsed time (splits are per km,
-   cumulative). 10K = split 10; Half/Marathon = split 21/42 plus the remainder
-   from the last split's pace. Notes without splits (other clients, Health
-   imports) can only rank by total distance, or are left out.
-3. **Feels instant:** stale-while-revalidate. Paint the cached board
-   immediately (UnifiedNostrCache, as the old hook did with a 5 min TTL),
-   refresh in the background, stream late events in. Merge the user's own
-   local runs so they see themselves right away (the old "hybrid" trick).
-4. **Profiles:** one batched kind 0 query for all ranked authors; the profile
-   cache is already 30 days.
+## Run-to-earn status (affects this)
 
-Option for later: a small service (the zapper already reads 1301 feeds)
-publishes the computed board as one replaceable event. The app fetches one
-event, which is the fastest possible, but it trusts that publisher.
-
-## The hard part: cheating
-
-Anyone can publish a 1301 with `t=Running` and a 15:00 5K. Supabase solved
-this by only counting app-submitted runs. Options:
-- **Rank people you follow** (kind 3 contacts). Spam-proof by construction and
-  social; the board is "you and your friends", not global.
-- **Curated list:** RUNSTR (or the zapper) publishes a NIP-51 list of known
-  runners; the board only counts those authors.
-- **Sanity limits:** drop paces faster than world records, splits that don't
-  add up, distances without GPS data points.
-- **Display only:** no money attached. Rewards stay with the zapper, which
-  must never pay from 1301s alone (they are fakeable).
-
-## Open questions
-
-- Global board vs friends board? (Decides most of the anti-cheat design.)
-- Which periods and distances: weekly 5K/10K? all-time PRs?
-- Where in a one-screen app does it live?
-- Is there existing work to reuse? (Jev, or the website's leaderboard.)
+- **App (`main`):** no reward code, no Supabase submission. Runs only become
+  1301 notes.
+- **Server (repo, live state unverified):** `sync-nostr-workouts` (pg_cron,
+  every 2 min) scans relays for 1301s, but only for npubs in
+  `competition_participants`, and writes `workout_submissions` with
+  `source='nostr_scan'`.
+- **Zapper (separate repo):** as of 2026-07 it paid from the `daily_rewards`
+  view over `workout_submissions` (hand-edited live view).
+- **Gap:** whether a run from the next build gets paid depends on whether that
+  npub is in `competition_participants` and whether the live `daily_rewards`
+  view counts `nostr_scan` rows. Neither is answerable from this repo; check
+  the zapper or the live DB before release.
